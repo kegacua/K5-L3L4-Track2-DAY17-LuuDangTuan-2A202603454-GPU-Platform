@@ -50,15 +50,54 @@ def policy_cpu(obs: Obs, mem: dict) -> int:
 
 
 def policy_queue(obs: Obs, mem: dict) -> int:
-    """TODO (section 2, stage 6): scale on the work that is waiting, not on CPU.
-
-    Things a good answer thinks about (no formula given on purpose):
-      * how much work one worker clears per decision interval
-      * workers that are still starting will help soon, but not now
-      * a burst that lasts less than one cold start
-      * scaling down too eagerly, then paying the cold start again
+    """Queue-aware autoscaler: sizes workers for backlog + current throughput,
+    accounts for in-flight starting workers and cold-start horizon, and uses a
+    cooldown window before scaling down ready workers.
     """
-    raise NotImplementedError("TODO: section 2, stage 6")
+    cap = max(1e-6, obs.capacity)
+    current = obs.ready + obs.starting
+
+    # Estimate instantaneous demand: active workers + workers needed to drain queue
+    # within one decision interval (DECIDE_EVERY seconds).
+    active_w = obs.running / cap
+    queue_w = obs.waiting / (cap * DECIDE_EVERY)
+
+    # Track queue growth to detect sustained bursts vs draining bursts.
+    prev_w = mem.get("prev_waiting", obs.waiting)
+    growth_per_s = (obs.waiting - prev_w) / DECIDE_EVERY
+    mem["prev_waiting"] = obs.waiting
+
+    # Effective arrival rate estimate when queue is non-empty
+    if obs.waiting > 0:
+        est_arrival_w = max(0.0, (obs.running + max(0.0, growth_per_s)) / cap)
+        # If backlog can be cleared by ready+starting within cold_s and queue isn't growing,
+        # avoid spawning extra workers that would arrive too late.
+        clear_cap = (obs.ready * obs.cold_s + obs.starting * (obs.cold_s * 0.5)) * cap
+        if growth_per_s <= 0 and obs.waiting <= clear_cap * 0.35 and current >= est_arrival_w:
+            raw_desired = current
+        else:
+            raw_desired = math.ceil(max(est_arrival_w, active_w + queue_w))
+    else:
+        # Queue is empty: target ~75% utilization of current running rate
+        raw_desired = max(MIN_WORKERS, math.ceil(active_w / 0.75))
+
+    raw_desired = max(MIN_WORKERS, min(MAX_WORKERS, raw_desired))
+
+    # Cooldown window for scaling down ready workers (avoid paying cold_s twice),
+    # while allowing immediate cancellation of unneeded starting workers if queue is empty.
+    window = max(20.0, min(40.0, obs.cold_s))
+    hist = mem.setdefault("recs", [])
+    hist.append((obs.t, raw_desired))
+    mem["recs"] = hist = [(t, d) for t, d in hist if obs.t - t <= window]
+
+    if raw_desired < current:
+        if obs.waiting == 0 and obs.starting > 0:
+            # Cancel excess starting workers immediately, but protect ready workers with cooldown
+            held_ready = max(d for _, d in hist)
+            return max(MIN_WORKERS, min(obs.ready, held_ready) if held_ready <= obs.ready else held_ready)
+        return max(d for _, d in hist)
+
+    return raw_desired
 
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}

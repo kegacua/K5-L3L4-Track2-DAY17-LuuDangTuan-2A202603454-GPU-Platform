@@ -1,0 +1,18 @@
+{
+  "tensor_bytes": 67108864,
+  "tensor_mb": 64.0,
+  "runs": {
+    "2": {
+      "world_size": 2,
+      "median_s": 0.4224,
+      "ring_factor": 1.0,
+      "effective_bw_gb_s": 0.159
+    },
+    "4": {
+      "world_size": 4,
+      "median_s": 0.3451,
+      "ring_factor": 1.5,
+      "effective_bw_gb_s": 0.292
+    }
+  }
+}

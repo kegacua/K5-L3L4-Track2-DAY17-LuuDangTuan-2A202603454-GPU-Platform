@@ -1,0 +1,70 @@
+{
+  "s1.baseline valid on a GPU": {
+    "max": 3,
+    "got": 3
+  },
+  "s1.≥3 optimised runs, predictions unchanged": {
+    "max": 6,
+    "got": 6
+  },
+  "s1.infer speed-up 14.51× (floor 3.0× for Tesla T4)": {
+    "max": 8,
+    "got": 8
+  },
+  "s1.train speed-up 5.13×, loss not worse": {
+    "max": 4,
+    "got": 4
+  },
+  "s1.timings internally consistent": {
+    "max": 2,
+    "got": 2
+  },
+  "s1.results/s1.json exported from a real run": {
+    "max": 2,
+    "got": 2
+  },
+  "s1.submission/s1/STACK.md present (TA reads it)": {
+    "max": 0,
+    "got": 0
+  },
+  "s1.submission/s1/OPTIMISE.md present (TA reads it)": {
+    "max": 0,
+    "got": 0
+  },
+  "s2.predictions saved before measuring": {
+    "max": 3,
+    "got": 3
+  },
+  "s2.matrix: 12/12 cells ran": {
+    "max": 6,
+    "got": 6
+  },
+  "s2.demo_spawn runs under spawn": {
+    "max": 3,
+    "got": 3
+  },
+  "s2.shard: every parcel exactly once": {
+    "max": 4,
+    "got": 4
+  },
+  "s2.shard: imbalance 1.02× (≤ 1.25)": {
+    "max": 3,
+    "got": 3
+  },
+  "s2.queue policy cost vs reference on public seeds (×1.05, ×0.90, ×0.76, ×0.93, ×0.94, ×0.91; ≤ ×1.25 = full)": {
+    "max": 8,
+    "got": 8
+  },
+  "s2.w1 scaling curve measured (efficiency shape checked by TA)": {
+    "max": 3,
+    "got": 3
+  },
+  "s3.consistency checks 22/22": {
+    "max": 12,
+    "got": 12
+  },
+  "total": [
+    67,
+    67
+  ]
+}

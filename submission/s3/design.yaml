@@ -1,0 +1,74 @@
+# Section 3 · LogiX-VN Parcel Vision Sorter (100x scale)
+app:
+  name: "LogiX-VN Automated Parcel Vision Sorter"
+  one_line: "Real-time multi-angle parcel image classification for automated conveyor diverter chutes across 50 regional hubs."
+load:
+  peak_rps: 3000
+  peak_to_avg: 4.0
+  slo_p95_ms: 200
+  assumption_why: "1 pilot station handles 30 req/s peak (30 cameras x 1 parcel/s); 100x expansion across 50 hubs (2 lines/hub) gives 3,000 req/s peak, 750 req/s daily average (4x evening cut-off spike), and 200 ms conveyor diverter SLO."
+tiers:
+  - name: "ingress-api"
+    kind: "Deployment"
+    bound: "io"
+    load_share: 1.0
+    per_replica_rps: 800
+    target_util: 0.7
+    replicas_peak: 6
+    replicas_min: 2
+    latency_s: 0.015
+    in_flight: 45.0
+    cold_start_s: 2.0
+    scale_signal: "concurrency"
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: "preprocess-workers"
+    kind: "Deployment"
+    bound: "cpu"
+    load_share: 1.0
+    per_replica_rps: 500
+    target_util: 0.75
+    replicas_peak: 8
+    replicas_min: 2
+    latency_s: 0.012
+    in_flight: 36.0
+    cold_start_s: 3.0
+    scale_signal: "queue_depth"
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: "gpu-classifier"
+    kind: "Deployment"
+    bound: "gpu"
+    load_share: 1.0
+    per_replica_rps: 1500
+    target_util: 0.7
+    replicas_peak: 3
+    replicas_min: 2
+    latency_s: 0.025
+    in_flight: 75.0
+    cold_start_s: 0.35
+    scale_signal: "queue_depth"
+    gpu: {type: T4, per_replica: 1, sharing: dedicated}
+evidence:
+  from_s1:
+    X_gpu_img_s: 24215.659920993767
+    T_cold_s: 0.3478478089999726
+  from_s2:
+    queue_policy_p95_wait_s: 2
+    cpu_policy_p95_wait_s: 227
+cost:
+  gpu_hour_usd: 0.526
+  gpu_hours_per_day_min: 48.0
+  gpu_hours_per_day_peak: 54.0
+  usd_per_1k_requests: 0.00044
+failure_modes:
+  - what: "Evening e-commerce cut-off burst exceeds 3,000 req/s and fills the inference queue"
+    detect: "Prometheus metric queue_depth > 200 or p95_end_to_end_ms > 150 ms for 10 s"
+    respond: "KEDA scales gpu-classifier using queue_depth; ingress sheds non-critical audit logging and caps dynamic batch wait at 5 ms"
+  - what: "Corrupted camera JPEG frame causes decode crash or hang in preprocess-workers"
+    detect: "preprocess_decode_errors_total rate spike or worker pod CrashLoopBackOff"
+    respond: "Validate magic bytes and max payload (512 KB) at ingress-api, route malformed frames to dead-letter queue with fallback manual-chute code"
+  - what: "T4 GPU ECC/Xid error or CUDA OOM during oversized batch spike"
+    detect: "DCGM_FI_DEV_XID_ERRORS > 0 or readinessProbe /readyz failing on gpu-classifier pod"
+    respond: "Kubelet removes pod from Service endpoints immediately, PDB keeps >= 1 replica serving, and K8s reschedules on healthy GPU node"
+  - what: "Cold-start latency spike if torch.compile or uncached weights are used during scale-out"
+    detect: "pod_ready_duration_seconds > 5 s on scale-up events"
+    respond: "Serve pre-warmed FP16 channels_last weights (T_cold = 0.35 s from S1) from local node NVMe cache instead of JIT compile (14.9 s)"

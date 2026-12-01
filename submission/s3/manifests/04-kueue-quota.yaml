@@ -1,0 +1,29 @@
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ResourceFlavor
+metadata:
+  name: tesla-t4-flavor
+spec:
+  nodeLabels:
+    accelerator: nvidia-tesla-t4
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: ClusterQueue
+metadata:
+  name: logix-gpu-cluster-queue
+spec:
+  namespaceSelector: {}
+  resourceGroups:
+    - coveredResources: ["nvidia.com/gpu"]
+      flavors:
+        - name: tesla-t4-flavor
+          resources:
+            - name: "nvidia.com/gpu"
+              nominalQuota: 3
+---
+apiVersion: kueue.x-k8s.io/v1beta1
+kind: LocalQueue
+metadata:
+  name: logix-sorting-queue
+  namespace: logix-sorting
+spec:
+  clusterQueue: logix-gpu-cluster-queue
